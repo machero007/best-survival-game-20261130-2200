@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember Isle — Survival</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0b1230;
+    font-family: Georgia, 'Times New Roman', serif; color: #fff8e7; }
+  #game-container, #game-container canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .hidden { display: none !important; }
+
+  /* ---- HUD ---- */
+  #hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+  .panel { background: rgba(20, 26, 16, 0.78); border: 2px solid rgba(255, 214, 130, 0.55);
+    border-radius: 10px; padding: 8px 12px; }
+  #vitals { position: absolute; top: 12px; left: 12px; width: 250px; }
+  .bar-row { display: flex; align-items: center; gap: 8px; margin: 5px 0; }
+  .bar-label { width: 52px; font-size: 13px; letter-spacing: 1px; color: #ffe9b0; }
+  .bar { flex: 1; height: 14px; background: rgba(0, 0, 0, 0.55); border-radius: 7px; overflow: hidden; border: 1px solid rgba(255,255,255,0.25); }
+  .bar > div { height: 100%; border-radius: 7px; transition: width 0.2s; }
+  #health-fill { background: linear-gradient(90deg, #e2483d, #ff7a5c); width: 100%; }
+  #hunger-fill { background: linear-gradient(90deg, #e8a13a, #ffd23e); width: 100%; }
+  .bar > div.low { background: linear-gradient(90deg, #a31212, #e2483d); animation: pulse 0.8s infinite alternate; }
+  @keyframes pulse { from { filter: brightness(1); } to { filter: brightness(1.7); } }
+  .bar-num { width: 26px; text-align: right; font-size: 13px; font-weight: bold; }
+
+  #day-box { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); text-align: center; }
+  #day-label { font-size: 19px; font-weight: bold; letter-spacing: 2px; color: #ffe9b0; }
+  #time-label { font-size: 13px; color: #ffe9b0; opacity: 0.9; }
+  #dial { width: 54px; height: 54px; margin: 4px auto 0; border-radius: 50%;
+    border: 2px solid rgba(255, 214, 130, 0.7); background: rgba(10, 18, 48, 0.55); position: relative; }
+  #dial-dot { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px;
+    border-radius: 50%; background: #ffd23e; box-shadow: 0 0 8px 2px rgba(255, 210, 62, 0.8); }
+
+  #inventory { position: absolute; top: 12px; right: 12px; display: flex; gap: 8px; }
+  .slot { min-width: 64px; text-align: center; padding: 6px 8px; }
+  .slot .icon { font-size: 22px; line-height: 1; }
+  .slot .name { font-size: 11px; letter-spacing: 1px; color: #ffe9b0; text-transform: uppercase; }
+  .slot .count { font-size: 18px; font-weight: bold; }
+
+  #objective { position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%);
+    font-size: 15px; text-align: center; max-width: 90%; text-shadow: 0 1px 3px #000; }
+  #prompt { position: absolute; bottom: 34px; left: 50%; transform: translateX(-50%);
+    font-size: 13px; color: #ffe9b0; background: rgba(20, 26, 16, 0.6); padding: 5px 12px;
+    border-radius: 8px; border: 1px solid rgba(255, 214, 130, 0.4); text-shadow: 0 1px 2px #000; }
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px;
+    border-radius: 50%; background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 4px #000; }
+  #gather-bar { position: absolute; left: 50%; top: calc(50% + 22px); width: 120px; margin-left: -60px;
+    height: 10px; background: rgba(0,0,0,0.6); border-radius: 5px; border: 1px solid rgba(255,255,255,0.4); overflow: hidden; }
+  #gather-fill { height: 100%; width: 0%; background: #ffd23e; }
+  #toasts { position: absolute; bottom: 110px; left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .toast { background: rgba(20, 26, 16, 0.78); border: 1px solid rgba(255, 214, 130, 0.6);
+    border-radius: 8px; padding: 6px 14px; font-size: 14px; animation: toastin 0.25s ease-out; }
+  @keyframes toastin { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  #damage-flash { position: absolute; inset: 0; background: radial-gradient(ellipse at center,
+    transparent 55%, rgba(220, 30, 20, 0.55) 100%); opacity: 0; pointer-events: none; }
+  #damage-flash.go { animation: flash 0.45s ease-out; }
+  @keyframes flash { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
+
+  /* ---- Screens ---- */
+  .screen { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    background: radial-gradient(ellipse at center, rgba(10, 18, 48, 0.45) 0%, rgba(5, 8, 24, 0.82) 100%); }
+  .screen h1 { font-size: 64px; letter-spacing: 6px; color: #ffd23e; text-shadow: 0 3px 0 #7a4a12, 0 6px 18px #000; }
+  .screen h2 { font-size: 34px; letter-spacing: 3px; color: #ffd23e; text-shadow: 0 2px 0 #7a4a12, 0 4px 12px #000; }
+  .screen p { max-width: 560px; font-size: 17px; line-height: 1.55; margin: 14px 0; color: #fff8e7; }
+  .screen .controls { font-size: 14px; line-height: 1.9; color: #ffe9b0;
+    background: rgba(20, 26, 16, 0.6); border: 1px solid rgba(255, 214, 130, 0.45);
+    border-radius: 10px; padding: 10px 22px; margin: 8px 0 18px; }
+  .screen .controls b { color: #ffd23e; }
+  .btn { pointer-events: auto; cursor: pointer; font-family: inherit; font-size: 20px; font-weight: bold;
+    letter-spacing: 2px; color: #3a2405; background: linear-gradient(180deg, #ffd23e, #f0a832);
+    border: none; border-radius: 12px; padding: 13px 34px; box-shadow: 0 4px 0 #8a5a10, 0 8px 20px rgba(0,0,0,0.5); }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #8a5a10; }
+  .btn.small { font-size: 14px; padding: 8px 18px; margin-top: 10px; }
+  .stats { font-size: 17px; color: #ffe9b0; margin: 10px 0 20px; }
+  #btn-mute { position: absolute; bottom: 12px; right: 12px; z-index: 6; pointer-events: auto; cursor: pointer;
+    background: rgba(20, 26, 16, 0.7); color: #ffe9b0; border: 1px solid rgba(255, 214, 130, 0.5);
+    border-radius: 8px; padding: 6px 10px; font-size: 13px; font-family: inherit; }
+</style>
+</head>
+<body>
+<div id="game-container"></div>
+
+<div id="hud">
+  <div id="vitals" class="panel">
+    <div class="bar-row"><span class="bar-label">Health</span><div class="bar"><div id="health-fill"></div></div><span class="bar-num" id="health-text">100</span></div>
+    <div class="bar-row"><span class="bar-label">Hunger</span><div class="bar"><div id="hunger-fill"></div></div><span class="bar-num" id="hunger-text">100</span></div>
+  </div>
+  <div id="day-box" class="panel">
+    <div id="day-label">Day 1</div>
+    <div id="time-label">Dawn</div>
+    <div id="dial"><div id="dial-dot"></div></div>
+  </div>
+  <div id="inventory">
+    <div class="slot panel"><div class="icon">🪵</div><div class="name">Wood</div><div class="count" id="inv-wood">0</div></div>
+    <div class="slot panel"><div class="icon">🪨</div><div class="name">Stone</div><div class="count" id="inv-stone">0</div></div>
+    <div class="slot panel"><div class="icon">🫐</div><div class="name">Berries</div><div class="count" id="inv-berries">0</div></div>
+    <div class="slot panel"><div class="icon">🌾</div><div class="name">Fiber</div><div class="count" id="inv-fiber">0</div></div>
+  </div>
+  <div id="crosshair"></div>
+  <div id="gather-bar" class="hidden"><div id="gather-fill"></div></div>
+  <div id="objective">Gather wood and stone — build a campfire before night</div>
+  <div id="prompt">WASD move · drag to look · E gather · 1 campfire · 2 shelter · F eat</div>
+  <div id="toasts"></div>
+  <div id="damage-flash"></div>
+</div>
+<button id="btn-mute">🔊 Sound: on</button>
+
+<div id="screen-title" class="screen">
+  <h1>EMBER ISLE</h1>
+  <p>Shipwrecked on a wild little island. Gather wood, stone and berries, raise a
+     campfire and a shelter — and when the sun goes down, the wolves come out.
+     Survive three nights to see the rescue dawn.</p>
+  <div class="controls">
+    <b>WASD / arrows</b> — move &nbsp;·&nbsp; <b>Shift</b> — sprint (extra hunger)<br>
+    <b>Drag mouse</b> — look around &nbsp;·&nbsp; <b>Scroll</b> — zoom<br>
+    <b>Hold E</b> — chop / mine / pick &nbsp;·&nbsp; <b>F</b> — eat a berry<br>
+    <b>1</b> — build campfire (5 wood + 3 stone) &nbsp;·&nbsp; <b>2</b> — build shelter (8 wood + 2 fiber)<br>
+    <b>P</b> — pause &nbsp;·&nbsp; <b>M</b> — mute
+  </div>
+  <button class="btn" id="btn-start">▶ &nbsp;START SURVIVING</button>
+</div>
+
+<div id="screen-pause" class="screen hidden">
+  <h2>PAUSED</h2>
+  <p>The island waits. The wolves do not.</p>
+  <button class="btn" id="btn-resume">RESUME</button>
+</div>
+
+<div id="screen-over" class="screen hidden">
+  <h2>THE ISLE CLAIMS YOU</h2>
+  <p>The fire went out, and the island went quiet.</p>
+  <div class="stats" id="over-stats"></div>
+  <button class="btn" id="btn-restart-over">TRY AGAIN</button>
+</div>
+
+<div id="screen-win" class="screen hidden">
+  <h2>🏝️ RESCUED AT DAWN!</h2>
+  <p>Three nights behind you, a sail on the horizon. You survived Ember Isle.</p>
+  <div class="stats" id="win-stats"></div>
+  <button class="btn" id="btn-restart-win">PLAY AGAIN</button>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="src/rng.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/world.js"></script>
+<script src="src/camera.js"></script>
+<script src="src/player.js"></script>
+<script src="src/wolves.js"></script>
+<script src="src/actions.js"></script>
+<script src="src/hud.js"></script>
+<script src="src/shots.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
